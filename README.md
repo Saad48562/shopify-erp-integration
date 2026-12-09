@@ -6,6 +6,7 @@ in SQLite, and deducts the matching products from ERP inventory.
 ## What this project demonstrates
 
 - Flask REST endpoints for listing and updating inventory.
+- A dashboard endpoint that turns the SQLite records into data for the React app.
 - Shopify webhook signature verification with HMAC-SHA256.
 - Order deduplication so Shopify retries cannot deduct stock twice.
 - Atomic order processing: an invalid item or insufficient stock leaves the
@@ -53,6 +54,11 @@ in SQLite, and deducts the matching products from ERP inventory.
    new window before starting the app. If `py` is not recognized on your
    computer, replace `py` with `python` in these commands.
 
+7. Start the React dashboard in a second terminal. In the
+   `Admin-Dashboard-React-main` folder, run `npm ci` and then `npm start`.
+   The dashboard reads `GET http://127.0.0.1:5000/api/dashboard` and refreshes
+   its data every five seconds.
+
 For a Shopify webhook to reach a local development server, you need a secure
 tunnel such as ngrok and must configure Shopify to send order-created events
 to `https://<your-tunnel-host>/shopify/order`. Do not expose the endpoint
@@ -64,6 +70,13 @@ without configuring the webhook signing secret.
 
 Returns the inventory as rows containing `id`, `name`, `sku`, `stock_qty`, and
 `location`.
+
+### `GET /api/dashboard`
+
+Returns orders and inventory in the format used by the React dashboard. It
+includes order totals and counts, customer names, order items, current stock,
+and units sold. Local React development is allowed from `localhost:3000` and
+`127.0.0.1:3000`.
 
 ### `POST /inventory/update`
 
@@ -99,7 +112,13 @@ Each item needs a known SKU and a positive integer quantity. An order with an
 unknown SKU is rejected; an order that exceeds available stock is rejected.
 Both cases leave the database unchanged. Re-delivery of an already processed
 order returns a successful response marked `"duplicate": true` without
-deducting stock again.
+deducting stock again. Shopify's `total_price` is saved for dashboard revenue,
+and the customer's name is shown when Shopify includes it.
+
+The existing product records do not include prices, so the dashboard shows a
+dash for those prices. Revenue comes from the order's `total_price` or its
+line-item prices. Existing orders have no saved total, so their revenue appears
+as zero.
 
 ## Database
 

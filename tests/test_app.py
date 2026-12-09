@@ -161,6 +161,57 @@ class ShopifyIntegrationTests(unittest.TestCase):
         self.assertEqual(missing_product.status_code, 404)
         self.assertEqual(self.client.get("/inventory").get_json()[0][3], 5)
 
+    def test_dashboard_returns_orders_and_inventory_for_react(self):
+        self.signed_webhook(
+            {
+                "id": 109,
+                "customer": {"first_name": "Ava", "last_name": "Johnson"},
+                "total_price": "25.50",
+                "line_items": [{"sku": "SKU-CR-001", "quantity": 2}],
+            }
+        )
+        with shopify_app.get_db() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO orders
+                    (shopify_order_id, status, created_at, customer, total)
+                VALUES (?, ?, datetime('now'), ?, ?)
+                """,
+                ("110", "CANCELLED", "Noah Smith", 99),
+            )
+            connection.execute(
+                """
+                INSERT INTO order_items (order_id, product_id, qty)
+                VALUES (?, ?, ?)
+                """,
+                (cursor.lastrowid, 1, 1),
+            )
+
+        response = self.client.get(
+            "/api/dashboard", headers={"Origin": "http://localhost:3000"}
+        )
+        data = response.get_json()
+        shopify_order = next(
+            order for order in data["orders"] if order["id"] == "109"
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.headers["Access-Control-Allow-Origin"], "http://localhost:3000"
+        )
+        self.assertEqual(data["revenue"], 25.5)
+        self.assertEqual(data["order_count"], 1)
+        self.assertEqual(len(data["orders"]), 2)
+        self.assertEqual(shopify_order["customer"], "Ava Johnson")
+        self.assertEqual(shopify_order["status"], "Processing")
+        self.assertEqual(
+            shopify_order["items"],
+            [{"product": "Classic Rug", "quantity": 2}],
+        )
+        self.assertEqual(data["products"][0]["stock"], 3)
+        self.assertEqual(data["products"][0]["sold"], 2)
+        self.assertEqual(len(self.client.get("/inventory").get_json()[0]), 5)
+
 
 if __name__ == "__main__":
     unittest.main()
